@@ -41,6 +41,10 @@ Firework is a lightweight pull-based orchestrator for Firecracker microVMs writt
   agent runtime packages from the control-plane command.
 - Version/commit/build time are injected via ldflags at build time; never hardcode them.
 - When changing config schemas, CLI behavior, APIs, or user-visible runtime behavior, update `docs/`, `examples/`, and relevant tests.
+- Edit `docs/architecture/DESIGN.md` only when the user explicitly asks for a
+  change to that document. Keep it focused on architectural decisions and their
+  tradeoffs. Document routine configuration, runtime behavior, and operator
+  procedures in the relevant reference or guide.
 
 ## Approaching a change
 
