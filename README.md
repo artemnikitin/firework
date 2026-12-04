@@ -57,6 +57,7 @@ flowchart TB
 - Configuration reference: [`docs/configs/README.md`](docs/configs/README.md)
 - Deployment visibility: [`docs/deployment-visibility.md`](docs/deployment-visibility.md)
 - Node retirement and recovery: [`docs/node-lifecycle.md`](docs/node-lifecycle.md)
+- Recovering a quarantined microVM: [`docs/vm-recovery.md`](docs/vm-recovery.md)
 - `fireworkctl` user guide: [`docs/fireworkctl.md`](docs/fireworkctl.md)
 - Example agent configs: [`examples/`](examples/)
 - Development guide: [`DEVELOPMENT.md`](DEVELOPMENT.md)

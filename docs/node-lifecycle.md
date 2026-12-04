@@ -3,8 +3,24 @@
 Node retirement compacts stale registry metadata after a retention period. It
 does not terminate a disconnected Firecracker process and does not remove node
 configs, VM manifests, local volumes, shared data, or snapshots. Registry
-generation fencing prevents old credentials from changing control-plane state;
-it is not proof that an old process stopped.
+generation fencing protects the registry record for the current agent. A
+superseded agent and its VMs might still be running.
+
+## Registry generation fencing
+
+Registration creates the node record or advances its generation. Heartbeat and
+state updates require an existing record with an exact generation match. A
+missing record returns `404 node_not_registered`, and a generation mismatch
+returns `409 stale_generation`. In either case the agent tries to register
+again on its next sync. If registration conflicts, that agent process stops
+registry updates, including its shutdown `down` update, and exposes
+`firework_agent_registry_fenced 1`.
+
+Verify which agent should own the node ID before restarting it. The agent
+proposes a generation from the host clock at startup, so a restart can still
+conflict if the stored generation is ahead of that clock. Check the clock and
+registry generation if the intended agent remains fenced. If the ID is
+retired, follow the [tombstone recovery procedure](#clearing-a-tombstone-after-external-fencing).
 
 ## Malformed registry records
 
