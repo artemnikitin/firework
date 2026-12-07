@@ -14,9 +14,7 @@ Kubernetes with namespaces solves the scheduling and lifecycle problem, but the 
 boundary is the container, not the VM. Firecracker gives you both: the operational
 simplicity of a process + the isolation guarantee of a VM.
 
-The tradeoff is that Firecracker requires `/dev/kvm`. AWS supports this on
-bare-metal instances and on supported Intel virtual instances with
-[nested virtualization enabled](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nested-virtualization.html).
+The tradeoff is that Firecracker requires `/dev/kvm` which might have limited support in cloud.
 
 ## Pull-Based Reconciliation
 
@@ -167,8 +165,3 @@ bridge, and the scheduler does not yet enforce tenant-to-node separation. Any
 deployment that requires network-level tenant isolation must provide additional
 controls. Adding workload mTLS would require a sidecar or library inside each
 VM.
-
-## Network ownership
-
-Contract C4 and limitations L6 and L7. The design, with the experiments behind
-it, is in [recovery-network-ownership.md](recovery-network-ownership.md).
