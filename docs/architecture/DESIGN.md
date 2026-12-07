@@ -126,25 +126,6 @@ separate process group instead, because creating a system-scope transient unit
 as a non-root user is refused by polkit. The launcher actually used is recorded
 in the manifest, so stopping and adopting a VM never depends on re-deriving it.
 
-Before launch, the agent atomically writes
-`<state_dir>/vms/<service>/instance.json`. The manifest records the resolved
-service config and hash, a unique Firecracker `--id`, launcher details, and a
-process identity composed of the host boot ID, PID start ticks, executable
-device/inode, and exact command-line paths. On restart the agent validates all
-of those fields plus the API socket before adopting a survivor. It then
-re-establishes idempotent TAP, forwarding, and health-monitor state without
-restarting a VM whose resolved configuration is unchanged.
-
-The identity is recorded only once the launched PID is running the command line
-Firework launched for it. systemd reports a transient unit's `MainPID` at fork,
-so a PID inspected any earlier is still systemd, and a manifest written from
-that inspection describes a process that never existed at that identity and can
-never be validated again. A launch whose identity cannot be confirmed within a
-short bound is killed rather than recorded; its state directory is removed once
-the process is proven gone. If it cannot be proven gone, it is retained as
-`recovery_pending` and keeps ownership of its host networking so reconciliation
-cannot tear resources down around a potentially live microVM.
-
 Ambiguous cases — including PID reuse, mismatched command lines, corrupt
 manifests, and a live process with a missing or invalid socket — enter
 `recovery_pending`. Firework does not signal the process, delete its files, or
@@ -153,57 +134,11 @@ recovery log names the supported command.
 
 Run `firework-agent clear-recovery SERVICE` on the node as root or as the agent's
 Unix user. Pass `--config PATH` when the agent uses a nondefault config file.
-The command connects to `<state_dir>/control/recovery.sock`, which the agent
-creates with a private directory and owner-only socket permissions. The command
-rechecks the named service through the running manager, so memory and the
-ownership manifest change together. When ownership cannot be proved, the
-command changes nothing and exits with an error naming why the service remains
-`recovery_pending`, such as a live process still using the VM's paths, and
-saying to resolve that and run the command again. If ownership is settled but
-recording or removing state then fails, the command reports an incomplete
-resolution instead: part of the state may already have changed, the service
-stays held, and the running agent retries the rest. Check the service's status
-before running the command again; run it again if the service is still held
-after an agent restart.
 
 The optional `--forget`
 flag restricts the command to absence-verified cleanup; it never adopts or kills
 a live process. Neither cleanup nor adoption proves guest quiesce or filesystem
 consistency. Issue #49's offline filesystem/resize validation remains independent.
-
-If proof fails, inspect the VM logs, ownership manifest, and recorded systemd
-unit. Stop/fence the actual owner before retrying. For corrupt metadata, preserve
-it for diagnosis and restore a trusted ownership record before retrying; the
-agent must not guess a new owner. A restored record is used on the next retry
-without restarting the agent. Untrusted metadata (an unreadable or mismatched
-manifest, VM state without a manifest, a symlinked service entry, or a
-directory that went missing) never authorizes adoption. Its absence proof uses
-only the service's canonical paths. Recovery never clears such state on its
-own, even once absence is proven, because nothing in it identifies what a dead
-owner left on the host. It stays fenced until an operator restores a trusted
-record or runs `--forget`, which deletes it after the same proof; for a
-symlinked entry, only the link is removed. The exception is state that an
-operation of the agent's own explains. Before the manager creates or removes a
-VM directory it durably writes an intent marker, `<state_dir>/.firework-intent-<service>`,
-and removes it once the directory has its ownership manifest or is gone.
-A restart records that intent before reclaiming the old manifest, so a crash
-during volume preparation or a preparation failure also recovers without
-`--forget`. A directory without a manifest, or a missing directory, that has a
-marker is an interrupted create or removal: recovery clears it after the absence proof,
-across agent restarts. A missing directory the agent removed itself in this
-process, such as a failed start racing an inventory, is cleared the same way.
-Without such evidence, state without a manifest stays quarantined at startup,
-on retry and for a plain `clear-recovery`, even when no process uses its
-paths; only `--forget` clears it. Start applies the same requirement when it
-discovers a directory after the tick's recovery inventory.
-
-Rules the agent did not install are never deleted. Before running `--forget`,
-unless the host has rebooted since the VM ran, find any untagged port forward
-and any TAP the old VM used and remove them by hand: an untagged rule toward a
-guest address or a host port holds starts there, naming the rule, until it is
-gone. On a host that ran an agent from before ownership manifests or tagged
-rules, check for such leftovers too. Stopping the agent does not stop surviving
-VMs. Do not delete ownership records while a claimant may be alive.
 
 ## What Was Left Out
 
