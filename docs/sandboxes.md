@@ -10,9 +10,12 @@ reuse a detached persistent workspace on the same host.
 The host downloads `sandbox/catalog.json` from its configured S3 or GCS image
 bucket. The GitOps sandbox workflow publishes its digests and revision. Each
 start pins that catalog entry, verifies the downloaded size and SHA-256 and
-boots the separate workspace as /dev/vdb. The resident guest init mounts it
+boots the separate workspace as /dev/vdb. The guest init from Firework main mounts it
 at /workspace. The fixture writes a bounded console marker before readiness.
-The host asks the guest to quiesce over vsock port 4050 before stopping it.
+Stop and deadline expiry terminate the VMM and report an unconfirmed guest
+flush. A retained workspace can be reopened after the stop, and recent work
+that was still buffered in the guest can be lost. The workspace drive uses
+Firecracker Writeback mode so guest flushes reach the backing file.
 
 Configure the operator CLI separately from the visibility endpoint:
 
@@ -41,4 +44,4 @@ Run host contract and HTTP tests from the repository root with
 `python3 -m pip install -r sandbox/requirements.txt` in a virtual environment,
 then `python3 -m unittest discover -s sandbox`. These tests use injected host
 observations. Verify jailed boot, network isolation, expiry, filesystem
-durability and guest quiesce on a KVM host before rollout.
+durability and guest flush propagation on a KVM host before rollout.

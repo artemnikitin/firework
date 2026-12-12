@@ -1,9 +1,11 @@
+import json
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
+import host
 from api import application
 from state import Conflict, State
 from storage import root_disk
@@ -52,10 +54,10 @@ class LifecycleTest(unittest.TestCase):
             patch("host.ready", return_value=marker),
             patch("host.jail", return_value=self.tmp / "jail" / "root"),
             patch("host.workspace", return_value=self.tmp / "disk"),
-            patch("host.quiesce", return_value=False),
-            patch("host.run"),
+            patch("host.run") as run,
         ):
             self.worker.reconcile("dev")
+            return run
 
     def test_capacity_and_retries(self):
         with ThreadPoolExecutor(4) as pool:
@@ -71,7 +73,8 @@ class LifecycleTest(unittest.TestCase):
         self.assertTrue(self.state.items()[0]["removed"])
         self.assertEqual(self.state.start("dev", "0")["runtime_id"], r["runtime_id"])
         self.state.stop("dev", r["runtime_id"])
-        self.advance()
+        self.advance().assert_called_once_with("systemctl", "stop", host.unit(r))
+        self.assertEqual(self.state.items()[0]["state"], "stopping")
         self.advance("gone")
         (self.tmp / "disk").touch()
         self.advance("gone")
@@ -112,6 +115,41 @@ class LifecycleTest(unittest.TestCase):
 
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(start, ["dev", "other"])).count(None), 1)
+
+    def test_workspace_drive_honors_flushes_and_uses_main_init(self):
+        r = self.state.start("dev", "1")
+        cfg = {"kernel": self.tmp / "kernel"}
+        cfg["kernel"].touch()
+        with patch("host.volume", return_value=self.tmp):
+            disk = host.workspace(cfg, r)
+            disk.parent.mkdir(parents=True)
+            disk.touch()
+            with (
+                patch(
+                    "host.root_disk",
+                    side_effect=lambda cfg, definition, path: path.touch(),
+                ),
+                patch("host.output", return_value="ext4"),
+                patch("host.os.chown"),
+            ):
+                host.prepare(cfg, r, {"state": "reserved", "size": 0})
+            vm = json.loads((host.jail(cfg, r) / "config.json").read_text())
+        self.assertEqual(vm["drives"][1]["cache_type"], "Writeback")
+        self.assertNotIn("vsock", vm)
+        self.assertIn("init=/sbin/fc-init ", vm["boot-source"]["boot_args"])
+
+    def test_expiry_requests_stop_without_confirming_guest_flush(self):
+        r = self.state.start("dev", "1")
+        self.advance()
+        self.advance()
+        self.worker.update(r["runtime_id"], deadline=0)
+        self.advance().assert_called_once_with("systemctl", "stop", host.unit(r))
+        self.advance("gone")
+        (self.tmp / "disk").touch()
+        self.advance("gone")
+        item = self.state.items()[0]
+        self.assertEqual(item["state"], "stopped")
+        self.assertEqual(item["message"], "expired; guest flush unconfirmed")
 
     def test_artifact_mismatch(self):
         disk = self.tmp / "root"

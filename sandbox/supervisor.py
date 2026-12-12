@@ -4,10 +4,8 @@ import fcntl
 import json
 import logging
 import shutil
-import struct
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 from pathlib import Path
 
 import host
@@ -80,7 +78,7 @@ class Supervisor:
                     ),
                 )
             return
-        expired = time.time() >= r["deadline"] - min(5, self.cfg["max_seconds"] / 10)
+        expired = time.time() >= r["deadline"]
         cancel = r["stop"] or expired
         lost = r["boot"] != cfg["boot_id"]
         if phase in ("queued", "preparing"):
@@ -142,26 +140,15 @@ class Supervisor:
             return
         missed = phase in ("launching", "booting") and time.time() >= r["boot_deadline"]
         if cancel or missed or phase == "stopping":
-            message = (
-                "failed: boot confirmation timed out"
-                if missed
-                else ("expired" if expired else "stopped")
-            )
-            self.update(
-                rid, state="stopping", message=message + "; guest flush unconfirmed"
-            )
-            confirmed = False
-            with suppress(OSError, ValueError, EOFError, TimeoutError, struct.error):
-                confirmed = host.quiesce(host.jail(cfg, r) / "guest.sock")
-            self.update(
-                rid,
-                message=message
-                + (
-                    "; guest flush confirmed"
-                    if confirmed
-                    else "; guest flush unconfirmed"
-                ),
-            )
+            if phase != "stopping":
+                reason = (
+                    "failed: boot confirmation timed out"
+                    if missed
+                    else ("expired" if expired else "stopped")
+                )
+                self.update(
+                    rid, state="stopping", message=reason + "; guest flush unconfirmed"
+                )
             host.run("systemctl", "stop", host.unit(r))
             return
         if phase != "running":

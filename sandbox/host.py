@@ -6,8 +6,6 @@ import json
 import math
 import os
 import shutil
-import socket
-import struct
 import subprocess
 import time
 from pathlib import Path
@@ -165,15 +163,20 @@ def prepare(cfg, r, w):
     vm = {
         "drives": [
             {
-                "drive_id": name,
-                "path_on_host": name + ".ext4",
-                "is_root_device": name == "root",
+                "drive_id": "root",
+                "path_on_host": "root.ext4",
+                "is_root_device": True,
                 "is_read_only": False,
-            }
-            for name in ("root", "workspace")
+            },
+            {
+                "drive_id": "workspace",
+                "path_on_host": "workspace.ext4",
+                "is_root_device": False,
+                "is_read_only": False,
+                "cache_type": "Writeback",
+            },
         ],
         "machine-config": {"vcpu_count": d["cpu"], "mem_size_mib": d["memory_mib"]},
-        "vsock": {"guest_cid": 3, "uds_path": "guest.sock"},
     }
     if d["network"]:
         remove_network(r["slot"])
@@ -278,52 +281,3 @@ def ready(r):
         ):
             return line.strip().endswith("true")
     return None
-
-
-def quiesce(path):
-    request = json.dumps(
-        dict(
-            version=2,
-            operation="quiesce",
-            application_timeout_ms=2000,
-            flush_timeout_ms=2000,
-        )
-    ).encode()
-    with socket.socket(socket.AF_UNIX) as sock:
-        sock.settimeout(6)
-        sock.connect(str(path))
-        sock.sendall(b"CONNECT 4050\n")
-        deadline = time.monotonic() + 6
-
-        def receive(count):
-            data = bytearray()
-            while len(data) < count:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError("guest quiesce deadline")
-                sock.settimeout(remaining)
-                chunk = sock.recv(count - len(data))
-                if not chunk:
-                    raise EOFError("guest closed vsock")
-                data.extend(chunk)
-            return bytes(data)
-
-        ack = bytearray()
-        while len(ack) < 64 and not ack.endswith(b"\n"):
-            ack.extend(receive(1))
-        if not ack.startswith(b"OK ") or not ack.endswith(b"\n"):
-            return False
-        sock.sendall(struct.pack(">I", len(request)) + request)
-        (length,) = struct.unpack(">I", receive(4))
-        if not 0 < length <= 32768:
-            return False
-        reply = json.loads(receive(length))
-    return (
-        reply.get("version") == 2
-        and reply.get("operation") == "quiesce"
-        and reply.get("app_exited") is True
-        and reply.get("sync_done") is True
-        and not reply.get("error_code")
-        and reply.get("mounts")
-        == [{"name": "workspace", "path": "/workspace", "unmounted": True}]
-    )
