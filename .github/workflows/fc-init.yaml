@@ -1,0 +1,93 @@
+name: fc-init builds
+
+# Builds fc-init for linux/amd64 and linux/arm64 on every push to main, every
+# pull request and every v* tag, and publishes each build to
+# ghcr.io/artemnikitin/firework-fc-init. Fork pull requests build without
+# publishing. See docs/fc-init-builds.md.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run at a time per moving tag, so main and pr-<N> are moved in commit
+# order. Queued runs are not cancelled midway through a publish.
+concurrency:
+  group: fc-init-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish fc-init
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: read
+    env:
+      # PR builds use the PR head commit, not GitHub's synthetic merge commit,
+      # so the published SHA is one that appears on the PR.
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      PUBLISH: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          # Full history: version flags use git describe, and moving main
+          # checks that the new commit contains the one main points at.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build fc-init (linux/amd64, linux/arm64)
+        run: make build-fc-init-release
+
+      # Go embeds the commit in the binary; consumers read it with
+      # `go version -m`. A dirty tree would publish vcs.modified=true.
+      - name: Check embedded commit
+        run: |
+          set -euo pipefail
+          for bin in bin/fc-init-release/fc-init-linux-amd64 bin/fc-init-release/fc-init-linux-arm64; do
+            info="$(go version -m "$bin")"
+            grep -E 'vcs\.(revision|modified)' <<<"$info"
+            grep -q "vcs.revision=${COMMIT}" <<<"$info" || { echo "::error::$bin does not embed ${COMMIT}"; exit 1; }
+            grep -q 'vcs.modified=false' <<<"$info" || { echo "::error::$bin was built from a modified tree"; exit 1; }
+          done
+          cat bin/fc-init-release/SHA256SUMS
+
+      - name: Set up oras
+        if: env.PUBLISH == 'true'
+        uses: oras-project/setup-oras@v1
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        env:
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | oras login ghcr.io --username "$REGISTRY_USER" --password-stdin
+
+      - name: Publish
+        if: env.PUBLISH == 'true'
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            scripts/publish-fc-init.sh pr "$PR_NUMBER"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            scripts/publish-fc-init.sh release "$REF_NAME"
+          else
+            scripts/publish-fc-init.sh main
+          fi
