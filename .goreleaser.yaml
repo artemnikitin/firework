@@ -47,6 +47,8 @@ builds:
     goarch:
       - arm64
       - amd64
+    ldflags:
+      - -s -w -X github.com/artemnikitin/firework/internal/version.Version={{.Version}} -X github.com/artemnikitin/firework/internal/version.Commit={{.ShortCommit}} -X github.com/artemnikitin/firework/internal/version.BuildTime={{.Date}}
 
   - id: fireworkctl
     main: ./cmd/fireworkctl
