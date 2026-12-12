@@ -28,6 +28,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/artemnikitin/firework/internal/version"
 )
 
 const runtimeMetadataPath = "/etc/firework/runtime.json"
@@ -58,6 +60,9 @@ type runtimeMetadata struct {
 }
 
 func main() {
+	// Identify the init on the guest console, so a boot log shows which
+	// fc-init build the image carries.
+	fmt.Fprintf(os.Stderr, "fc-init %s\n", version.String())
 	mountAll()
 	volumes, err := mountPersistentVolumes()
 	if err != nil {

@@ -78,7 +78,10 @@ func TestCommandRuntimeBoundaries(t *testing.T) {
 				"agentconfig", "config", "enricher", "ingress", "statusmodel", "volume",
 			},
 		},
-		{command: "fc-init", targets: linuxReleaseTargets},
+		{
+			command: "fc-init", targets: linuxReleaseTargets,
+			internalDependencies: []string{"version"},
+		},
 	}
 
 	for _, tt := range tests {

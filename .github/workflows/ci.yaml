@@ -75,9 +75,6 @@ jobs:
             path: ./cmd/fireworkctl/
           - binary: firework-node-maintenance
             path: ./cmd/nodemaint/
-          - binary: fc-init
-            path: ./cmd/fc-init/
-            env: GOOS=linux GOARCH=arm64
     steps:
       - uses: actions/checkout@v4
 
@@ -86,7 +83,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Build ${{ matrix.binary }}
-        run: ${{ matrix.env }} go build -o /dev/null ${{ matrix.path }}
+        run: go build -o /dev/null ${{ matrix.path }}
 
   docker:
     name: Docker Build

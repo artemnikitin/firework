@@ -70,8 +70,9 @@ Firework is a lightweight pull-based orchestrator for Firecracker microVMs writt
   `firework-gitops-example`. Report required companion changes and rollout
   ordering; unrelated changes do not require a cross-repository audit.
 - Runtime schema changes may require updating the GitOps workflow's pinned
-  `configcheck` revision. Guest-init changes may require corresponding changes
-  to GitOps's bundled `scripts/fc-init/main.go`.
+  `configcheck` revision. Guest-init changes reach GitOps images through the
+  `fc-init` builds CI publishes (`docs/fc-init-builds.md`); GitOps selects one
+  by `main`, PR, commit or release.
 - When changing desired-state handling, preserve the distinction between missing
   or unreadable configuration and an explicit `services: []`. Missing information
   must not become an instruction to stop workloads.
@@ -89,6 +90,7 @@ Firework is a lightweight pull-based orchestrator for Firecracker microVMs writt
 make build-agent        # bin/firework-agent
 make build-controlplane # bin/firework-controlplane
 make build-fc-init      # bin/fc-init (linux/arm64, static)
+make build-fc-init-release # bin/fc-init-release/ (linux/amd64 + linux/arm64, SHA256SUMS)
 make build-all          # builds all the binaries
 ```
 

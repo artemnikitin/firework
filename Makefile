@@ -19,6 +19,7 @@ IMAGE_TAG ?= dev
 CONTROLPLANE_PLATFORMS ?= linux/amd64,linux/arm64
 MODULE    := github.com/artemnikitin/firework
 BUILD_DIR := bin
+FC_INIT_RELEASE_DIR ?= $(BUILD_DIR)/fc-init-release
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 BUILD_TIME := $(shell date -u '+%Y-%m-%dT%H:%M:%SZ')
@@ -27,7 +28,7 @@ LDFLAGS   := -s -w \
 	-X '$(MODULE)/internal/version.Commit=$(COMMIT)' \
 	-X '$(MODULE)/internal/version.BuildTime=$(BUILD_TIME)'
 
-.PHONY: all build-all build-agent build-controlplane build-configcheck build-fireworkctl build-fireworkctl-release build-node-maintenance build-node-maintenance-release build-fc-init build-linux-amd64 build-linux-arm64 clean test test-verbose test-race lint vet fmt tidy run smoke-local docker-build-controlplane-image docker-push-controlplane-image push-controlplane-image install help
+.PHONY: all build-all build-agent build-controlplane build-configcheck build-fireworkctl build-fireworkctl-release build-node-maintenance build-node-maintenance-release build-fc-init build-fc-init-release build-linux-amd64 build-linux-arm64 clean test test-verbose test-race lint vet fmt tidy run smoke-local docker-build-controlplane-image docker-push-controlplane-image push-controlplane-image install help
 
 all: build-all ## Alias for build-all
 
@@ -78,16 +79,23 @@ build-node-maintenance-release: ## Build node maintenance releases for Linux/mac
 
 build-fc-init: ## Build fc-init guest init binary (linux/arm64, static) + compatibility alias
 	@mkdir -p $(BUILD_DIR)
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "-s -w" -o $(BUILD_DIR)/$(FC_INIT_LINUX_ARM64_BINARY) ./cmd/fc-init/
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(FC_INIT_LINUX_ARM64_BINARY) ./cmd/fc-init/
 	cp $(BUILD_DIR)/$(FC_INIT_LINUX_ARM64_BINARY) $(BUILD_DIR)/$(FC_INIT_BINARY)
 	@echo "Built $(BUILD_DIR)/$(FC_INIT_LINUX_ARM64_BINARY) and $(BUILD_DIR)/$(FC_INIT_BINARY) (ARM64, static)"
+
+build-fc-init-release: ## Build fc-init for linux/amd64 and linux/arm64 with SHA256SUMS (the published fc-init artifact)
+	@mkdir -p $(FC_INIT_RELEASE_DIR)
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(FC_INIT_RELEASE_DIR)/$(FC_INIT_LINUX_AMD64_BINARY) ./cmd/fc-init/
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(FC_INIT_RELEASE_DIR)/$(FC_INIT_LINUX_ARM64_BINARY) ./cmd/fc-init/
+	cd $(FC_INIT_RELEASE_DIR) && shasum -a 256 $(FC_INIT_LINUX_AMD64_BINARY) $(FC_INIT_LINUX_ARM64_BINARY) > SHA256SUMS
+	@echo "Built $(FC_INIT_RELEASE_DIR)/{$(FC_INIT_LINUX_AMD64_BINARY),$(FC_INIT_LINUX_ARM64_BINARY),SHA256SUMS}"
 
 build-linux-amd64: ## Build all binaries for linux/amd64
 	@mkdir -p $(BUILD_DIR)
 	GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(AGENT_LINUX_AMD64_BINARY) ./cmd/agent/
 	GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(CONTROLPLANE_LINUX_AMD64_BINARY) ./cmd/controlplane/
 	GOOS=linux GOARCH=amd64 go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(FIREWORKCTL_LINUX_AMD64_BINARY) ./cmd/fireworkctl/
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o $(BUILD_DIR)/$(FC_INIT_LINUX_AMD64_BINARY) ./cmd/fc-init/
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o $(BUILD_DIR)/$(FC_INIT_LINUX_AMD64_BINARY) ./cmd/fc-init/
 	@echo "Built $(BUILD_DIR)/$(AGENT_LINUX_AMD64_BINARY), $(BUILD_DIR)/$(CONTROLPLANE_LINUX_AMD64_BINARY) and $(BUILD_DIR)/$(FC_INIT_LINUX_AMD64_BINARY)"
 
 build-linux-arm64: build-fc-init ## Build all binaries for linux/arm64 (for Packer AMI builds)
