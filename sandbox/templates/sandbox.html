@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firework sandboxes</title>
+<style>
+*{box-sizing:border-box} body{margin:0;font:1rem system-ui;color:#17233b;background:#f4f6fa}header{background:#192639;color:white;padding:1rem 5%}header a{color:white}main{max-width:70rem;margin:2rem auto;padding:0 1rem}section,table{background:white;border:1px solid #d5deea;border-radius:.5rem;padding:1rem}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.8rem;border-bottom:1px solid #d5deea}form{display:inline-block}input,button,select{font:inherit;padding:.45rem}.cards{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}.badge{background:#e8eff9;border-radius:1rem;padding:.15rem .5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}dt{font-weight:bold}dd{margin:0 0 .5rem}
+</style>
+<header><strong>Firework</strong> &nbsp; <a href="/">Sandboxes</a></header><main>
+{% macro actions(i) %}
+{% if i.state in ['running','queued','preparing','launching','booting'] %}
+<form method="post" action="/ui/{{i.id}}/stop"><input type="hidden" name="runtime_id" value="{{i.runtime_id}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button>Stop</button></form>
+{% elif i.state in ['not started','stopped','failed'] and not i.removed %}
+<form method="post" action="/ui/{{i.id}}/start"><input type="hidden" name="request_id" value="{{nonce(16)}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button>Start</button></form>
+{% endif %}
+{% endmacro %}
+{% if login %}
+<h1>Sandbox sign in</h1><form method="post"><label>Operator token <input required type="password" name="token"></label> <button>Sign in</button></form>
+{% elif item %}
+<h1>{{item.id}}</h1>
+{% if item.definition.persist %}<p>Stop and deadline expiry terminate the VM directly. Buffered guest writes can be lost.</p>{% endif %}
+{{actions(item)}}
+<h2>Git definition</h2><section>environments/{{item.id}}.yaml {% if item.removed %}(removed){% endif %}<pre>{{item.definition|tojson(indent=2)}}</pre></section>
+<h2>Runtime</h2><section><dl>{% for field in ['runtime_id','state','stop','deadline','message','marker'] %}<dt>{{field}}</dt><dd>{{item.get(field,'—')}}</dd>{% endfor %}</dl></section>
+<h2>Workspace</h2><section><pre>{{item.workspace|default(none)|tojson(indent=2)}}</pre>
+{% if item.workspace and item.workspace.state=='detached' %}
+<form method="post" action="/ui/{{item.id}}/workspace"><input type="hidden" name="csrf" value="{{session.csrf}}"><input type="hidden" name="workspace_id" value="{{item.workspace.workspace_id}}"><label><input required type="checkbox" name="confirm" value="yes"> Permanently delete this workspace</label> <button>Delete workspace</button></form>
+{% endif %}</section>
+{% else %}
+<h1>Sandboxes</h1><p>Stop and deadline expiry terminate the VM directly. Buffered guest writes can be lost.</p>
+<div class="cards">{% for state,count in counts.items() %}<section>{{state|capitalize}} <strong>{{count}}</strong></section>{% endfor %}</div>
+<form><label>Sandbox ID <input name="q" value="{{query}}"></label> <label>State <select name="state"><option value="">All</option>{% for s in states %}<option {% if s==selected %}selected{% endif %}>{{s}}</option>{% endfor %}</select></label> <button>Filter</button></form>
+<table><thead><tr><th>Environment</th><th>VM</th><th>Workspace</th><th>Resources</th><th>Action</th></tr></thead><tbody>
+{% for i in items %}<tr><td><a href="/ui/{{i.id}}">{{i.id}}</a><br><small>environments/{{i.id}}.yaml {% if i.removed %}(removed){% endif %}</small></td><td><span class="badge">{{i.state}}</span></td><td>{{i.workspace.state if i.workspace else 'none'}} · {{'persistent' if i.definition.persist else 'ephemeral'}}</td><td>{{i.definition.cpu}} CPU · {{i.definition.memory_mib}} MiB</td><td>{{actions(i)}}</td></tr>{% endfor %}
+</tbody></table>
+{% endif %}</main></html>

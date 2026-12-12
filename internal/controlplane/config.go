@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ type Config struct {
 	EventsListenAddr   string `yaml:"events_listen_addr"`
 	APIListenAddr      string `yaml:"api_listen_addr"`
 	OperatorToken      string `yaml:"operator_token"`
+	SandboxURL         string `yaml:"sandbox_url"`
 	OperatorTokenFile  string `yaml:"operator_token_file"`
 	IngressDomain      string `yaml:"ingress_domain"`
 
@@ -205,6 +207,12 @@ func readSecretFile(path string) (string, error) {
 
 // Validate validates runtime configuration.
 func (c Config) Validate() error {
+	if c.SandboxURL != "" {
+		origin, err := url.Parse(c.SandboxURL)
+		if err != nil || origin.Scheme != "https" || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || (origin.Path != "" && origin.Path != "/") {
+			return fmt.Errorf("sandbox_url must be an HTTPS origin")
+		}
+	}
 	switch c.Role {
 	case RoleAll, RoleRegistry, RoleEvents, RoleController, RoleAPI, RoleNodeMaintenance:
 	default:

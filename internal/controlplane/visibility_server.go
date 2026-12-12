@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"embed"
 	"fmt"
+	"html"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -233,6 +234,10 @@ func (s *VisibilityServer) serveWebFile(w http.ResponseWriter, name string) {
 	if err != nil {
 		http.Error(w, "embedded UI unavailable", http.StatusInternalServerError)
 		return
+	}
+	if name == "index.html" && s.cfg.SandboxURL != "" {
+		link := `<a href="` + html.EscapeString(s.cfg.SandboxURL) + `">Sandboxes</a>`
+		data = []byte(strings.Replace(string(data), "<!-- sandbox-link -->", link, 1))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(data)

@@ -23,9 +23,11 @@ import (
 )
 
 type cliConfig struct {
-	Endpoint  string `yaml:"endpoint"`
-	CAFile    string `yaml:"ca_file"`
-	TokenFile string `yaml:"token_file"`
+	SandboxEndpoint  string `yaml:"sandbox_endpoint"`
+	SandboxTokenFile string `yaml:"sandbox_token_file"`
+	Endpoint         string `yaml:"endpoint"`
+	CAFile           string `yaml:"ca_file"`
+	TokenFile        string `yaml:"token_file"`
 }
 
 type apiClient struct {
@@ -89,6 +91,7 @@ func run(args []string, out io.Writer) error {
 	global.SetOutput(io.Discard)
 	global.StringVar(&configPath, "config", configPath, "configuration file")
 	global.StringVar(&cfg.Endpoint, "endpoint", cfg.Endpoint, "control-plane API endpoint")
+	global.StringVar(&cfg.SandboxEndpoint, "sandbox-endpoint", cfg.SandboxEndpoint, "sandbox HTTPS endpoint")
 	global.StringVar(&cfg.CAFile, "ca-file", cfg.CAFile, "CA bundle for API TLS")
 	global.StringVar(&cfg.TokenFile, "token-file", cfg.TokenFile, "operator token file")
 	if err := global.Parse(args); err != nil {
@@ -105,6 +108,8 @@ func run(args []string, out io.Writer) error {
 	}
 	command, commandArgs := remaining[0], remaining[1:]
 	switch command {
+	case "sandbox", "sandboxes":
+		return runSandbox(cfg, commandArgs, out)
 	case "status":
 		return runStatus(cfg, commandArgs, out)
 	case "nodes":
@@ -744,6 +749,7 @@ func printUsage(out io.Writer) {
   fireworkctl [global options] <command> [options]
 
 Commands:
+  sandbox, sandboxes    Get, start, stop, or delete a detached workspace
   status                Show current revision convergence
   nodes                 List deployment nodes
   node <node-id>        Show node details
@@ -754,6 +760,7 @@ Commands:
 
 Global options:
   --config <path>       Configuration file
+  --sandbox-endpoint <url>  Dedicated sandbox API endpoint
   --endpoint <url>      Control-plane API endpoint
   --ca-file <path>      CA bundle for API TLS
   --token-file <path>   Operator token file
@@ -763,6 +770,10 @@ Global options:
 }
 
 func printCommandUsage(out io.Writer, command string) {
+	if command == "sandbox" || command == "sandboxes" {
+		fmt.Fprintln(out, sandboxUsage)
+		return
+	}
 	usage := map[string]string{
 		"status":   "Usage: fireworkctl status [--output table|json] [--watch 5s]\n",
 		"nodes":    "Usage: fireworkctl nodes [--state ready|draining|down|stale|unknown|retired] [--output table|json] [--watch 5s]\n",
@@ -817,7 +828,7 @@ func subcommandHelp(args []string) (string, bool) {
 
 func isSubcommand(arg string) bool {
 	switch arg {
-	case "status", "nodes", "node", "services", "service", "volumes", "volume":
+	case "sandbox", "sandboxes", "status", "nodes", "node", "services", "service", "volumes", "volume":
 		return true
 	default:
 		return false
@@ -829,7 +840,7 @@ func isGlobalFlagWithValue(arg string) bool {
 		arg = strings.SplitN(arg, "=", 2)[0]
 	}
 	switch arg {
-	case "--config", "--endpoint", "--ca-file", "--token-file":
+	case "--config", "--sandbox-endpoint", "--endpoint", "--ca-file", "--token-file":
 		return true
 	default:
 		return false

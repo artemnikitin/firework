@@ -55,3 +55,6 @@ enrollment:
   bootstrap_tokens:
     - token: "replace-me-bootstrap-token"
       node_id: "node-1"
+
+# Dedicated operator sandbox link in the status UI, when deployed.
+# sandbox_url: "https://sandbox.example.com"
