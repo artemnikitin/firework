@@ -144,6 +144,10 @@ class LifecycleTest(unittest.TestCase):
         self.advance()
         self.worker.update(r["runtime_id"], deadline=0)
         self.advance().assert_called_once_with("systemctl", "stop", host.unit(r))
+        self.advance("pending").assert_not_called()
+        self.assertEqual(
+            self.state.items()[0]["message"], "expired; guest flush unconfirmed"
+        )
         self.advance("gone")
         (self.tmp / "disk").touch()
         self.advance("gone")

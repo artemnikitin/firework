@@ -134,9 +134,10 @@ class Supervisor:
             self.update(rid, state="cleanup", message=message)
             return
         if observed != "live" or lost:
-            self.update(
-                rid, message="VMM identity or systemd job pending; reservation held"
-            )
+            if phase != "stopping":
+                self.update(
+                    rid, message="VMM identity or systemd job pending; reservation held"
+                )
             return
         missed = phase in ("launching", "booting") and time.time() >= r["boot_deadline"]
         if cancel or missed or phase == "stopping":
