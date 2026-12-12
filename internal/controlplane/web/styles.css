@@ -186,3 +186,5 @@ tbody tr:hover { background: #fafcfd; }
   .detail-table th { width: 8rem; white-space: normal; }
   .overview-panel, .detail-section { padding: 1rem; }
 }
+
+header nav a { color: inherit; }
